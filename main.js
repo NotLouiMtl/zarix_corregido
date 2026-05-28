@@ -1,6 +1,7 @@
 // ── Nav scroll ────────────────────────────────────
 const nav = document.getElementById('nav');
 window.addEventListener('scroll', () => { nav.classList.toggle('s', window.scrollY > 40); }, { passive: true });
+
 // ── Mobile menu ───────────────────────────────────
 const ham = document.getElementById('ham');
 const mob = document.getElementById('mob');
@@ -15,11 +16,28 @@ function closeMob() {
   ham.setAttribute('aria-expanded', 'false');
   document.body.style.overflow = '';
 }
+
 // ── Scroll reveal ─────────────────────────────────
 const ro = new IntersectionObserver(entries => {
   entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('on'); ro.unobserve(e.target); } });
 }, { threshold: 0.08, rootMargin: '0px 0px -32px 0px' });
 document.querySelectorAll('.r').forEach(el => ro.observe(el));
+
+// ── Active nav section indicator ──────────────────
+const sections = document.querySelectorAll('section[id]');
+const navLinks = document.querySelectorAll('.nav-links a, .nav-end a, .mob a');
+const sectionObs = new IntersectionObserver(entries => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      navLinks.forEach(a => a.classList.remove('activo'));
+      navLinks.forEach(a => {
+        if (a.getAttribute('href') === '#' + e.target.id) a.classList.add('activo');
+      });
+    }
+  });
+}, { threshold: 0.3, rootMargin: '-76px 0px 0px 0px' });
+sections.forEach(s => sectionObs.observe(s));
+
 // ── Smooth scroll ─────────────────────────────────
 document.querySelectorAll('a[href^="#"]').forEach(a => {
   a.addEventListener('click', e => {
@@ -32,12 +50,15 @@ document.querySelectorAll('a[href^="#"]').forEach(a => {
     closeMob();
   });
 });
+
 // ── Privacy policy modal ──────────────────────────
 function openPP() { document.getElementById('ppOverlay').classList.add('on'); document.body.style.overflow = 'hidden'; }
 function closePP() { document.getElementById('ppOverlay').classList.remove('on'); document.body.style.overflow = ''; }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closePP(); });
-// ── Replace inline onclick handlers ───────────────
+
+// ── DOM ready ─────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
+  // Privacy modal events
   const ppOverlay = document.getElementById('ppOverlay');
   if (ppOverlay) ppOverlay.addEventListener('click', e => { if (e.target === ppOverlay) closePP(); });
   const ppClose = document.querySelector('.pp-close');
@@ -48,9 +69,12 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   const footPP = document.querySelector('.foot-pp');
   if (footPP) footPP.addEventListener('click', openPP);
-});
-// ── Contact form ──────────────────────────────────
-document.addEventListener('DOMContentLoaded', () => {
+
+  // Logo click — cerrar menú móvil si está abierto
+  const logo = document.querySelector('.logo');
+  if (logo) logo.addEventListener('click', () => { if (mob.classList.contains('o')) closeMob(); });
+
+  // Contact form
   const cForm = document.getElementById('cForm');
   if (!cForm) return;
   cForm.addEventListener('submit', async e => {
@@ -68,6 +92,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch { btn.textContent = 'Erro ao enviar. Tente novamente.'; btn.disabled = false; }
   });
 });
+
 // ── Tron circuit background ────────────────────────
 (function initTron() {
   const canvas = document.getElementById('tronBg');
@@ -76,7 +101,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const A = { r: 56, g: 189, b: 248 }; const G = { r: 16, g: 185, b: 129 };
   const GRID = 60;
   let segs = [], pulses = [], W, H;
+  let animId = null, pulseInterval = null;
+
   function rc(c, a) { return 'rgba('+c.r+','+c.g+','+c.b+','+a+')'; }
+
   function build() {
     segs = [];
     const cols = Math.ceil(W/GRID)+2, rows = Math.ceil(H/GRID)+2;
@@ -89,15 +117,25 @@ document.addEventListener('DOMContentLoaded', () => {
       segs.push({ x1:tx, y1:ty, x2:h?tx:tx+l2, y2:h?ty+l2:ty, col, opa });
     }
   }
+
   function resize() { W=canvas.width=window.innerWidth; H=canvas.height=window.innerHeight; build(); }
   resize();
   window.addEventListener('resize', resize, { passive: true });
-  setInterval(function() {
-    if (!segs.length) return;
-    const s = segs[Math.floor(Math.random()*segs.length)];
-    pulses.push({ s, t:0, spd:.003+Math.random()*.005 });
-  }, 460);
-  (function draw() {
+
+  function startPulses() {
+    if (pulseInterval) return;
+    pulseInterval = setInterval(function() {
+      if (!segs.length) return;
+      const s = segs[Math.floor(Math.random()*segs.length)];
+      pulses.push({ s, t:0, spd:.003+Math.random()*.005 });
+    }, 460);
+  }
+
+  function stopPulses() {
+    if (pulseInterval) { clearInterval(pulseInterval); pulseInterval = null; }
+  }
+
+  function draw() {
     ctx.clearRect(0,0,W,H);
     segs.forEach(function(sg) {
       ctx.globalAlpha=sg.opa; ctx.strokeStyle=rc(sg.col,1); ctx.lineWidth=1;
@@ -122,6 +160,26 @@ document.addEventListener('DOMContentLoaded', () => {
       ctx.globalAlpha=1; ctx.fillStyle='#ffffff';
       ctx.beginPath(); ctx.arc(px,py,2.5,0,Math.PI*2); ctx.fill();
     });
-    ctx.globalAlpha=1; requestAnimationFrame(draw);
-  })();
+    ctx.globalAlpha=1;
+    animId = requestAnimationFrame(draw);
+  }
+
+  function stopAnim() {
+    if (animId) { cancelAnimationFrame(animId); animId = null; }
+    stopPulses();
+  }
+
+  function resumeAnim() {
+    if (!animId) { animId = requestAnimationFrame(draw); }
+    startPulses();
+  }
+
+  // Pause/resume on tab visibility
+  document.addEventListener('visibilitychange', function() {
+    if (document.hidden) { stopAnim(); }
+    else { resumeAnim(); }
+  });
+
+  startPulses();
+  animId = requestAnimationFrame(draw);
 })();
